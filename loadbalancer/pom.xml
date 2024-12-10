@@ -97,6 +97,20 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Yaml support -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+            <version>2.2</version>
+        </dependency>
+
+        <!-- Yaml support -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>2.0.9</version>
+        </dependency>
+
         <!-- Additional Dependencies -->
         <dependency>
             <groupId>jakarta.servlet</groupId>
