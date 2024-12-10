@@ -1,0 +1,4 @@
+<?jelly escape-by-default='true'?>
+<div>
+    This plugin adds custom JavaScript functionality to all Jenkins pages, allowing for enhanced user interface customization and additional features across the Jenkins instance.
+</div>
