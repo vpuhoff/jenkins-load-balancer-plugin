@@ -1,0 +1,11 @@
+enableAutoBalance: true
+loadThreshold: 5
+masterServers:
+  - name: "master-1"
+    url: "http://jenkins-node-1:8081"
+    credentials: "base64encoded-login:pass"
+    maxJobs: 10
+  - name: "master-2"
+    url: "http://jenkins-node-2:8082"
+    credentials: "base64encoded-login:pass"
+    maxJobs: 15

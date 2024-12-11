@@ -1,0 +1,47 @@
+version: '3.8'
+services:
+  jenkins-master:
+    image: jenkins/jenkins:lts
+    container_name: jenkins-master
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./jenkins_home_master:/var/jenkins_home
+    networks:
+      - jenkins-network
+    user: "${JENKINS_UID}:${JENKINS_GID}"
+    environment:
+        JAVA_OPTS: "-Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=false"
+
+
+  jenkins-node-1:
+    image: jenkins/jenkins:lts
+    container_name: jenkins-node-1
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./jenkins_home_node1:/var/jenkins_home
+    networks:
+      - jenkins-network
+    user: "${JENKINS_UID}:${JENKINS_GID}"
+    environment:
+        JAVA_OPTS: "-Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=false"
+
+
+  jenkins-node-2:
+    image: jenkins/jenkins:lts
+    container_name: jenkins-node-2
+    ports:
+      - "8082:8080"
+    volumes:
+      - ./jenkins_home_node2:/var/jenkins_home
+    networks:
+      - jenkins-network
+    user: "${JENKINS_UID}:${JENKINS_GID}"
+    environment:
+        JAVA_OPTS: "-Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=false"
+
+
+networks:
+  jenkins-network:
+    driver: bridge

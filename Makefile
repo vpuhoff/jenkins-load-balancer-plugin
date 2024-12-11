@@ -51,4 +51,7 @@ clean:
 	-docker rm -f jenkins-test
 	-docker rmi jenkins/jenkins:lts
 
+ps:
+	@cd loadbalancer && docker-compose ps
+
 all: setup-env build run

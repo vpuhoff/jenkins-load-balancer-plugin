@@ -4,184 +4,216 @@
 PLUGIN_DIR="target"
 PLUGIN_NAME="loadbalancer"
 PLUGIN_NAME_WITH_EXTENSION="loadbalancer.jpi"
-JENKINS_CONTAINER="jenkins-test"
 JENKINS_IMAGE="jenkins/jenkins:lts"
-JENKINS_HOME="$PWD/jenkins_home"
-PORT=8080
-CONTAINER_UID=1000
-CONTAINER_GID=1000
+BASE_DIR="$PWD"
+MASTER_HOME="$BASE_DIR/jenkins_home_master"
+NODE1_HOME="$BASE_DIR/jenkins_home_node1"
+NODE2_HOME="$BASE_DIR/jenkins_home_node2"
+JENKINS_UID=1000
+JENKINS_GID=1000
 
-# Color codes for output formatting
+# Color formatting
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
 # Logging functions
-log_success() {
-    echo -e "${GREEN}✅ $1${NC}"
+log_info() {
+    echo -e ">>> $1"
 }
 
-log_error() {
-    echo -e "${RED}❌ $1${NC}"
+log_success() {
+    echo -e "${GREEN}✅ $1${NC}"
 }
 
 log_warning() {
     echo -e "${YELLOW}⚠️  $1${NC}"
 }
 
-log_info() {
-    echo -e ">>> $1"
-}
-
-# Error handling function
-handle_error() {
-    log_error "$1"
+log_error() {
+    echo -e "${RED}❌ $1${NC}"
     exit 1
 }
 
-# Check if Docker is running
-check_docker() {
-    if ! docker info >/dev/null 2>&1; then
-        handle_error "Docker is not running. Please start Docker daemon first."
-    fi
+# Set correct permissions for a Jenkins home directory
+set_jenkins_permissions() {
+    local jenkins_home="$1"
+    log_info "Setting permissions for: $jenkins_home"
+    
+    mkdir -p "$jenkins_home"
+    sudo chown -R $JENKINS_UID:$JENKINS_GID "$jenkins_home"
+    sudo chmod -R 755 "$jenkins_home"
+    
+    for dir in "plugins" "logs" "tmp" "workspace"; do
+        mkdir -p "$jenkins_home/$dir"
+        sudo chmod 777 "$jenkins_home/$dir"
+    done
 }
 
-# Build the plugin
-build_plugin() {
-    log_info "Building plugin..."
-    if ! mvn clean package; then
-        handle_error "Plugin build failed"
-    fi
+# Install plugin and restart master
+install_plugin_and_restart() {
+    log_info "Building plugin"
+    mvn clean package || log_error "Plugin build failed"
     
-    cp -r "$PLUGIN_DIR/$PLUGIN_NAME.hpi" "$PLUGIN_DIR/$PLUGIN_NAME_WITH_EXTENSION" 
-    
-    if [ ! -f "$PLUGIN_DIR/$PLUGIN_NAME_WITH_EXTENSION" ]; then
-        handle_error "Plugin file not found at $PLUGIN_DIR/$PLUGIN_NAME_WITH_EXTENSION"
-    fi
-    
-    log_success "Plugin built successfully"
-}
-
-# Clean up existing Jenkins container and files
-cleanup_existing() {
-    log_info "Cleaning up existing Jenkins installation..."
-    
-    if docker ps -a | grep -q "$JENKINS_CONTAINER"; then
-        log_info "Removing existing Jenkins container..."
-        docker rm -f "$JENKINS_CONTAINER" || handle_error "Failed to remove existing container"
-        log_success "Existing container removed"
-    fi
-
-    if [ -f "$JENKINS_HOME/plugins/$PLUGIN_NAME_WITH_EXTENSION" ]; then
-        log_info "Removing old plugin..."
-        rm -f "$JENKINS_HOME/plugins/$PLUGIN_NAME_WITH_EXTENSION" || handle_error "Failed to remove old plugin"
-        log_success "Old plugin removed"
-    fi
-}
-
-# Setup Jenkins home directory
-setup_jenkins_home() {
-    log_info "Setting up Jenkins home directory..."
-    
-    mkdir -p "$JENKINS_HOME/plugins" || handle_error "Failed to create Jenkins home directory"
-    
-    log_info "Setting permissions..."
-    if ! sudo chown -R $CONTAINER_UID:$CONTAINER_GID "$JENKINS_HOME"; then
-        handle_error "Failed to set ownership for Jenkins home"
-    fi
-    
-    if ! sudo chmod -R 777 "$JENKINS_HOME"; then
-        handle_error "Failed to set permissions for Jenkins home"
-    fi
-    
-    log_success "Jenkins home directory configured"
-}
-
-# Install plugin
-install_plugin() {
-    log_info "Installing plugin..."
-    
-    if ! cp -rf "$PLUGIN_DIR/$PLUGIN_NAME_WITH_EXTENSION" "$JENKINS_HOME/plugins/"; then
-        handle_error "Failed to copy plugin to Jenkins plugins directory"
-    fi
-    
-    log_success "Plugin installed"
-}
-
-# Start Jenkins and handle password display appropriately
-start_jenkins() {
-    log_info "Starting Jenkins container..."
-    
-    if ! docker run -d --name "$JENKINS_CONTAINER" \
-        -p "$PORT:8080" \
-        -v "$JENKINS_HOME:/var/jenkins_home" \
-        "$JENKINS_IMAGE"; then
-        handle_error "Failed to start Jenkins container"
-    fi
-    
-    # Wait for container to start
-    sleep 5
-    
-    if ! docker ps | grep -q "$JENKINS_CONTAINER"; then
-        log_error "Container failed to start. Container logs:"
-        docker logs "$JENKINS_CONTAINER"
-        handle_error "Jenkins container failed to start"
-    fi
-    
-    log_success "Jenkins started successfully at http://localhost:$PORT"
-
-    # Check if Jenkins is already initialized
-    if [ -f "$JENKINS_HOME/config.xml" ]; then
-        log_info "Jenkins is already initialized. Ready to use."
-    else
-        log_info "Waiting for Jenkins to initialize..."
-        sleep 30
-        if [ -f "$JENKINS_HOME/secrets/initialAdminPassword" ]; then
-            log_info "Initial admin password:"
-            docker exec "$JENKINS_CONTAINER" cat /var/jenkins_home/secrets/initialAdminPassword
-        else
-            log_warning "Initial admin password file not found. Jenkins may already be configured."
+    if [ -f "$PLUGIN_DIR/$PLUGIN_NAME.hpi" ]; then
+        if docker-compose ps | grep -q "jenkins-master.*Up"; then
+            log_info "Stopping master Jenkins container for plugin update"
+            docker-compose stop jenkins-master
         fi
+
+        cp "$PLUGIN_DIR/$PLUGIN_NAME.hpi" "$MASTER_HOME/plugins/$PLUGIN_NAME_WITH_EXTENSION"
+        sudo chown $JENKINS_UID:$JENKINS_GID "$MASTER_HOME/plugins/$PLUGIN_NAME_WITH_EXTENSION"
+        log_success "Plugin installed to master"
+
+        log_info "Restarting master Jenkins container"
+        docker-compose start jenkins-master
+        
+        log_info "Waiting for Jenkins master to become available"
+        local attempts=0
+        local max_attempts=12  # Reduced from 30
+        
+        while [ $attempts -lt $max_attempts ]; do
+            if docker-compose logs jenkins-master 2>&1 | grep -q "Jenkins is fully up and running"; then
+                log_success "Jenkins master is now available"
+                return 0
+            fi
+            log_info "Still waiting... ($(( max_attempts - attempts )) attempts remaining)"
+            attempts=$((attempts + 1))
+            sleep 5
+        done
+        
+        # Even if we hit the timeout, check if Jenkins is responding
+        if curl -s -f http://localhost:8080 > /dev/null 2>&1; then
+            log_success "Jenkins master is responding to requests"
+            return 0
+        fi
+        
+        log_warning "Jenkins master availability check timed out, but the service might still be starting"
+    else
+        log_error "Plugin file not found"
+    fi
+}
+
+
+# Node cleanup function
+cleanup_node_home() {
+    local node_home="$1"
+    log_info "Cleaning up node home: $node_home"
+    
+    rm -f "$node_home/secrets/initialAdminPassword"
+    rm -f "$node_home/"*.log
+    rm -f "$node_home/.lastStarted"
+    rm -f "$node_home/.owner"
+    rm -f "$node_home/"*.pid
+    rm -rf "$node_home/logs/"
+    rm -rf "$node_home/workspace/"*
+    find "$node_home" -name "*.lock" -delete
+    rm -rf "$node_home/war"
+    rm -rf "$node_home/tmp"
+    rm -rf "$node_home/plugins/$PLUGIN_NAME_WITH_EXTENSION"
+    
+    mkdir -p "$node_home/logs"
+    mkdir -p "$node_home/plugins"
+    mkdir -p "$node_home/tmp"
+    
+    set_jenkins_permissions "$node_home"
+}
+
+# Setup nodes function
+setup_nodes() {
+    log_info "Setting up node instances"
+    
+    if [ ! -f "$MASTER_HOME/config.xml" ]; then
+        log_warning "Master Jenkins home not found or not configured. Please configure master Jenkins first"
+        return 1
     fi
     
-    # Stream logs
-    log_info "Streaming Jenkins logs (Ctrl+C to stop)..."
-    docker logs -f "$JENKINS_CONTAINER"
+    log_info "Cleaning up existing node installations"
+    docker-compose stop jenkins-node-1 jenkins-node-2 2>/dev/null || true
+    rm -rf "$NODE1_HOME" "$NODE2_HOME"
+    
+    log_info "Cloning master configuration to nodes"
+    for node_home in "$NODE1_HOME" "$NODE2_HOME"; do
+        cp -r "$MASTER_HOME/" "$node_home/"
+        cleanup_node_home "$node_home"
+        rm -f "$node_home/plugins/$PLUGIN_NAME_WITH_EXTENSION"
+        log_success "Configuration cloned to $(basename "$node_home")"
+    done
 }
 
-# Main execution
-main() {
-    log_info "Starting plugin build and deployment process..."
-    
-    # Verify Docker is running
-    check_docker
-    
-    # Build the plugin
-    build_plugin
-    
-    # Clean up existing installation
-    cleanup_existing
-    
-    # Setup Jenkins environment
-    setup_jenkins_home
-    
-    # Install the plugin
-    install_plugin
-    
-    # Start Jenkins
-    start_jenkins
-    
-    # Display initial password
-    log_info "Waiting for Jenkins to generate initial admin password..."
-    sleep 30
-    log_info "Initial admin password:"
-    docker exec "$JENKINS_CONTAINER" cat /var/jenkins_home/secrets/initialAdminPassword
-    
-    # Stream logs
-    log_info "Streaming Jenkins logs (Ctrl+C to stop)..."
-    docker logs -f "$JENKINS_CONTAINER"
-}
+# Main execution starts here
+if ! docker info >/dev/null 2>&1; then
+    log_error "Docker is not running. Please start Docker daemon first"
+fi
 
-# Execute main function
-main
+# Set up master home directory
+set_jenkins_permissions "$MASTER_HOME"
+
+# Build and install plugin, restart if needed
+install_plugin_and_restart
+
+# Setup nodes
+setup_nodes
+
+# Create docker-compose configuration
+cat > docker-compose.yml << 'EOF'
+version: '3.8'
+services:
+  jenkins-master:
+    image: jenkins/jenkins:lts
+    container_name: jenkins-master
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./jenkins_home_master:/var/jenkins_home
+    networks:
+      - jenkins-network
+    user: "${JENKINS_UID}:${JENKINS_GID}"
+    environment:
+        JAVA_OPTS: "-Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=false"
+
+
+  jenkins-node-1:
+    image: jenkins/jenkins:lts
+    container_name: jenkins-node-1
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./jenkins_home_node1:/var/jenkins_home
+    networks:
+      - jenkins-network
+    user: "${JENKINS_UID}:${JENKINS_GID}"
+    environment:
+        JAVA_OPTS: "-Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=false"
+
+
+  jenkins-node-2:
+    image: jenkins/jenkins:lts
+    container_name: jenkins-node-2
+    ports:
+      - "8082:8080"
+    volumes:
+      - ./jenkins_home_node2:/var/jenkins_home
+    networks:
+      - jenkins-network
+    user: "${JENKINS_UID}:${JENKINS_GID}"
+    environment:
+        JAVA_OPTS: "-Dhudson.security.csrf.GlobalCrumbIssuerConfiguration.DISABLE_CSRF_PROTECTION=false"
+
+
+networks:
+  jenkins-network:
+    driver: bridge
+EOF
+
+log_info "Starting Jenkins instances"
+JENKINS_UID=$JENKINS_UID JENKINS_GID=$JENKINS_GID docker-compose up -d
+
+log_success "Jenkins instances started:"
+echo "Master Jenkins: http://localhost:8080"
+echo "Node 1: http://localhost:8081"
+echo "Node 2: http://localhost:8082"
+
+log_info "Streaming Jenkins master logs (Ctrl+C to stop)"
+docker-compose logs -f jenkins-master
