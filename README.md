@@ -1,130 +1,83 @@
-# Jenkins Load Balancer Plugin
 
-The Jenkins Load Balancer Plugin enables automatic distribution of build tasks across multiple Jenkins master servers. This plugin helps organizations optimize resource utilization and improve build performance by intelligently routing jobs to the most suitable master server based on current load and availability.
+# Load Balancer Plugin для Jenkins
 
-## Features
+## Описание
 
-The plugin provides sophisticated load balancing capabilities through several key features:
+Этот плагин для Jenkins реализует автоматическое распределение задач между несколькими мастер-серверами, чтобы оптимизировать нагрузку и повысить эффективность выполнения задач.
 
-Dynamic Load Distribution: Automatically distributes build tasks across configured master servers based on their current load and availability status.
+## Функциональность
 
-Health Monitoring: Continuously monitors the health and load status of all configured master servers to ensure reliable task distribution.
+- **Автоматическое распределение нагрузки**: Плагин выбирает сервер с наименьшей загрузкой для выполнения новой задачи.
+- **Поддержка нескольких серверов**: Работает с любым числом мастер-серверов, указанным в конфигурации.
+- **Обработка ошибок**: Логирование ошибок при недоступности серверов или других проблемах.
+- **Гибкая настройка**: Использует конфигурацию из файла `loadbalancer.yml`.
 
-Transparent Job Execution: Maintains complete visibility of job execution status regardless of which master server handles the build.
+## Основные функции
 
-Intelligent Routing: Uses smart algorithms to determine the optimal master server for each job based on multiple factors including server load, job requirements, and historical performance.
+1. **Распределение задач**:
+   - Плагин определяет наиболее оптимальный сервер для выполнения задачи на основе текущей нагрузки.
 
-## Prerequisites
+2. **Поддержка нескольких серверов**:
+   - Работает с любым числом мастер-серверов, указанным в конфигурации.
 
-Before installing this plugin, ensure your environment meets these requirements:
+3. **Гибкая конфигурация**:
+   - Настройка выполняется через файл `loadbalancer.yml`.
 
-- Jenkins LTS 2.440.3 or newer
-- Java 17 or newer
-- Network connectivity between Jenkins master servers
-- Administrative access to all participating Jenkins instances
+4. **Обработка ошибок**:
+   - Логирование ошибок при недоступности серверов или других проблемах.
 
-## Installation
+5. **Перенаправление задач**:
+   - Задачи из очереди Jenkins автоматически отправляются на выбранные сервера.
 
-To install the plugin in your Jenkins environment:
+## Сценарий работы
 
-1. Download the latest plugin release (.hpi file) from the Jenkins Plugin Repository
-2. Navigate to Jenkins > Manage Jenkins > Manage Plugins
-3. Select the "Advanced" tab
-4. Under "Upload Plugin", choose the downloaded .hpi file
-5. Click "Upload"
-6. Restart Jenkins when prompted
+1. Администратор настраивает файл конфигурации с данными серверов Jenkins.
+2. Плагин загружает конфигурацию и проверяет доступность серверов.
+3. Когда новая задача попадает в очередь, плагин определяет, на какой сервер её перенаправить.
+4. Задача запускается на выбранном сервере.
+5. Логи и результаты выполнения доступны в интерфейсе Jenkins.
 
-## Configuration
+## Установка
 
-After installation, configure the plugin through the Jenkins system configuration:
+1. Скомпилируйте плагин:
+   ```bash
+   mvn clean package
+   ```
 
-1. Go to Jenkins > Manage Jenkins > Configure System
-2. Locate the "Load Balancer Configuration" section
-3. Add your master servers by providing:
-   - Server URL
-   - Authentication credentials
-   - Load threshold settings
-4. Click "Save" to apply the configuration
+2. Установите файл `.hpi` в Jenkins:
+   - Перейдите в `Manage Jenkins -> Manage Plugins -> Advanced -> Upload Plugin`.
+   - Загрузите файл плагина.
 
-## Development
+3. Перезапустите Jenkins.
 
-To set up the development environment and build the plugin:
+## Конфигурация
 
-1. Clone the repository:
-```bash
-git clone https://github.com/your-username/jenkins-load-balancer-plugin.git
-cd jenkins-load-balancer-plugin
+Файл конфигурации `loadbalancer.yml` должен находиться в корневой папке Jenkins. Пример:
+```yaml
+enableAutoBalance: true
+loadThreshold: 5
+masterServers:
+  - name: "Master1"
+    url: "http://master1.example.com"
+    username: "admin"
+    apiToken: "your-token"
+    maxJobs: 10
+  - name: "Master2"
+    url: "http://master2.example.com"
+    username: "admin"
+    apiToken: "your-token"
+    maxJobs: 8
 ```
 
-2. Install development dependencies:
-```bash
-./setup_and_check_environment.sh
-```
+## Использование
 
-3. Build the plugin:
-```bash
-mvn clean package
-```
+- Плагин автоматически перехватывает задачи из очереди Jenkins и перенаправляет их на выбранный сервер.
+- Логи работы можно просмотреть в `Manage Jenkins -> System Log`.
 
-4. Run the plugin in a test Jenkins instance:
-```bash
-./build_and_run.sh
-```
+## Поддержка
 
-## Project Structure
+Если у вас есть вопросы или вы столкнулись с проблемами, создайте issue в репозитории или свяжитесь с разработчиком.
 
-The plugin follows standard Maven project structure:
+## Лицензия
 
-```
-loadbalancer/
-├── src/
-│   └── main/
-│       ├── java/
-│       │   └── io/jenkins/plugins/loadbalancer/
-│       │       ├── LoadBalancerPlugin.java
-│       │       ├── JenkinsMaster.java
-│       │       ├── RemoteExecution.java
-│       │       ├── RemoteExecutionTracker.java
-│       │       └── LoadBalancerConfiguration.java
-│       └── resources/
-│           └── io/jenkins/plugins/loadbalancer/
-│               └── LoadBalancerConfiguration/
-│                   └── config.jelly
-├── pom.xml
-├── build_and_run.sh
-├── build_plugin.sh
-└── README.md
-```
-
-## Contributing
-
-We welcome contributions to the Jenkins Load Balancer Plugin. To contribute:
-
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Submit a pull request
-
-Please ensure your code follows our coding standards and includes appropriate tests.
-
-## License
-
-This plugin is licensed under the MIT License. See the LICENSE file for details.
-
-## Support
-
-For support, please:
-- Check the [Wiki](link-to-wiki) for documentation
-- Submit issues through our [Issue Tracker](link-to-issues)
-- Join our [Mailing List](link-to-mailing-list) for discussions
-
-## Authors
-
-- Your Name <your.email@example.com>
-
-## Acknowledgments
-
-Special thanks to:
-- The Jenkins community
-- Contributors to the project
-- Organizations using and providing feedback on the plugin
+Этот плагин распространяется под лицензией MIT.
