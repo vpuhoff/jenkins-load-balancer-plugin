@@ -69,7 +69,7 @@
         <dependency>
             <groupId>io.jenkins.plugins</groupId>
             <artifactId>commons-text-api</artifactId>
-            <version>1.11.0-95.v22a_d30ee5d36</version>
+            <version>1.15.0-218.va_61573470393</version>
         </dependency>
 
         <!-- Test Dependencies -->
